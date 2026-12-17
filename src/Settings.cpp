@@ -26,9 +26,12 @@ namespace LODFix
 		enableLODReset = ini.GetBoolValue("General", "bEnableLODReset", enableLODReset);
 		enableInstanceGroupLock =
 			ini.GetBoolValue("General", "bEnableInstanceGroupLock", enableInstanceGroupLock);
+		enableLargeRefFix = ini.GetBoolValue("General", "bEnableLargeRefFix", enableLargeRefFix);
+		enableLargeRefCountFix =
+			ini.GetBoolValue("General", "bEnableLargeRefCountFix", enableLargeRefCountFix);
 		logDiagnostics = ini.GetBoolValue("General", "bLogDiagnostics", logDiagnostics);
 
-		logger::info("Config: lodReset={} instanceGroupLock={} diagnostics={}", enableLODReset,
-			enableInstanceGroupLock, logDiagnostics);
+		logger::info("Config: lodReset={} instanceGroupLock={} largeRefFix={} largeRefCountFix={} diagnostics={}",
+			enableLODReset, enableInstanceGroupLock, enableLargeRefFix, enableLargeRefCountFix, logDiagnostics);
 	}
 }

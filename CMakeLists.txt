@@ -2,7 +2,7 @@
 
 project(
 	SkyrimLODFixes
-	VERSION 0.12.0
+	VERSION 0.13.0
 	DESCRIPTION "Standalone SKSE plugin that resets Skyrim LOD across worldspace changes"
 	LANGUAGES CXX)
 
@@ -32,6 +32,7 @@ add_library(
 	${PROJECT_NAME} SHARED
 	src/main.cpp
 	src/InstanceGroupFix.cpp
+	src/LargeRefFix.cpp
 	src/MapLODFix.cpp
 	src/Diagnostics.cpp
 	src/Settings.cpp

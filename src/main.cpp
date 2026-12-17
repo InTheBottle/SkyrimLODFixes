@@ -1,5 +1,6 @@
 #include "Diagnostics.h"
 #include "InstanceGroupFix.h"
+#include "LargeRefFix.h"
 #include "MapLODFix.h"
 #include "Settings.h"
 
@@ -29,6 +30,9 @@ namespace
 			} else {
 				LODFix::MapLODFix::Get().OnLoadingScreenClosed();
 				LODFix::Diagnostics::LogState("worldspace-entered");
+				if (LODFix::Settings::Get().logDiagnostics) {
+					LODFix::LargeRefFix::LogState("worldspace-entered");
+				}
 			}
 
 			return RE::BSEventNotifyControl::kContinue;
@@ -45,6 +49,7 @@ namespace
 			if (auto* ui = RE::UI::GetSingleton()) {
 				ui->AddEventSink<RE::MenuOpenCloseEvent>(&LoadWatcher::Get());
 			}
+			LODFix::LargeRefFix::LogState("data-loaded");
 			break;
 
 		case SKSE::MessagingInterface::kPostLoadGame:
@@ -76,6 +81,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
 
 	SKSE::AllocTrampoline(1 << 7);
 	LODFix::InstanceGroupFix::Install();
+	LODFix::LargeRefFix::Install();
 	LODFix::MapLODFix::Get().Install();
 
 	auto messaging = SKSE::GetMessagingInterface();
