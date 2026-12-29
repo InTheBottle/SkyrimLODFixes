@@ -32,6 +32,12 @@ namespace LODFix::LargeRefFix
 		constexpr std::size_t kTaskFinishScan = 0x100;
 		constexpr std::size_t kReAddScan = 0x60;
 
+		constexpr REL::RelocationID kReleaseCellID{ 17822, 18237 };
+		constexpr REL::RelocationID kDemoteID{ 15158, 15331 };
+		constexpr REL::RelocationID kSet3DTryLockedID{ 12233, 12358 };
+		constexpr REL::RelocationID kRemoveReferenceID{ 18568, 19032 };
+		constexpr std::size_t kReleaseCellScan = 0x3C0;
+
 		std::atomic<std::uint32_t> g_kept{ 0 };
 		std::atomic<std::uint32_t> g_released{ 0 };
 		bool g_installed = false;
@@ -109,6 +115,29 @@ namespace LODFix::LargeRefFix
 				g_kept.fetch_add(1, std::memory_order_relaxed);
 			}
 		}
+
+		// The engine makes refs of a non-ESM plugin persistent and its demote refuses those, so the model stays loaded.
+		// Same unload as the engine does for an ESM ref, without deleting the ref.
+		struct DemoteReference
+		{
+			static bool Thunk(void* a_manager, RE::TESObjectREFR* a_ref, RE::TESObjectCELL* a_skyCell, bool a_allowActors)
+			{
+				const bool demoted = original(a_manager, a_ref, a_skyCell, a_allowActors);
+				const auto* file = a_ref->GetFile();
+				if (!demoted && file && file->recordFlags.none(RE::TESFile::RecordFlag::kMaster) &&
+					a_ref->GetParentCell() == a_skyCell && !a_ref->extraList.HasType(RE::ExtraDataType::kPromotedRef)) {
+					using Set3D_t = void(RE::TESObjectREFR*, RE::NiAVObject*, bool);
+					using RemoveReference_t = void(RE::TESObjectCELL*, RE::TESObjectREFR*);
+					static REL::Relocation<Set3D_t> set3D{ kSet3DTryLockedID };
+					static REL::Relocation<RemoveReference_t> removeReference{ kRemoveReferenceID };
+					set3D(a_ref, nullptr, true);
+					removeReference(a_skyCell, a_ref);
+				}
+				return demoted;
+			}
+
+			static inline REL::Relocation<decltype(Thunk)> original;
+		};
 
 		// Read per call: the same check gates the engine's 3D-load release, whichever plugin replaced it.
 		bool PassesLargeRefCheck(RE::TESObjectREFR* a_ref)
@@ -378,14 +407,18 @@ namespace LODFix::LargeRefFix
 		if (Settings::Get().enableLargeRefFix) {
 			const auto base = REL::Module::get().base();
 			const auto remove = kRemoveID.address();
-			if (IsRemoveShape(remove)) {
-				SKSE::GetTrampoline().write_branch<5>(remove, RemoveFromFullMap);
+			const auto demoteSites = CallsTo(kReleaseCellID.address(), kReleaseCellScan, kDemoteID.address());
+			if (IsRemoveShape(remove) && demoteSites.size() == 1) {
+				auto& trampoline = SKSE::GetTrampoline();
+				trampoline.write_branch<5>(remove, RemoveFromFullMap);
+				DemoteReference::original = trampoline.write_call<5>(demoteSites[0], DemoteReference::Thunk);
 				g_installed = true;
-				logger::info("[largeref] RNAM fix installed: engine remove at {:#x} replaced", remove - base);
+				logger::info("[largeref] RNAM fix installed: engine remove at {:#x} replaced, demote call at {:#x} hooked",
+					remove - base, demoteSites[0] - base);
 			} else {
-				logger::warn("[largeref] engine remove at {:#x} is not the expected code (other runtime or already "
-							 "hooked?); RNAM fix not installed",
-					remove - base);
+				logger::warn("[largeref] engine remove at {:#x} or its demote calls ({}) are not the expected code (other "
+							 "runtime or already hooked?); RNAM fix not installed",
+					remove - base, demoteSites.size());
 			}
 		}
 		InstallCountFix();
